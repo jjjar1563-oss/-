@@ -9,7 +9,7 @@ local CFG = {
     fps_cap = 999,
     melee_len = 1.5,
     dash_side = 17.5,
-    dash_back = 17.5,
+    dash_back = 18.5,
     backdash_on = true,
     dash_cd = 0.45,
     hide_head = true,
@@ -18,7 +18,6 @@ local CFG = {
 
 pcall(function() setfpscap(CFG.fps_cap) end)
 
--- 밝기 보정 + 이펙트 제거
 pcall(function()
     Lighting.GlobalShadows = false
     Lighting.FogEnd = 1e6
@@ -52,7 +51,6 @@ pcall(function()
     settings().Physics.AllowSleep = true
 end)
 
--- 평타 사거리
 local function scale_melee_tool(tool)
     for _, p in ipairs(tool:GetDescendants()) do
         if p:IsA("BasePart") then
@@ -87,7 +85,6 @@ LP.CharacterAdded:Connect(function()
 end)
 hook_melee()
 
--- 헤드리스 (머리 + 얼굴 잔여물 전부 파괴, 악세서리는 유지)
 local function remove_head_group()
     local char = LP.Character
     if not char then return end
@@ -119,7 +116,6 @@ task.spawn(function()
     end
 end)
 
--- 코블록스 나만 보이게 (로컬 투명)
 local function hide_coblock()
     if not CFG.hide_coblock then return end
     for _, obj in ipairs(workspace:GetDescendants()) do
@@ -139,7 +135,6 @@ task.spawn(function()
 end)
 hide_coblock()
 
--- 대쉬 / 백대쉬
 local dash_cd = 0
 local function do_dash(dir_vec, distance)
     local char = LP.Character
@@ -198,4 +193,4 @@ if CFG.backdash_on then
     end)
 end
 
-print("[Delta 4in1 loaded] full headless + coblock + dash 17.5 + bright")
+print("[Delta 4in1 loaded] full headless + coblock + dash 17.5/18.5 + bright")
