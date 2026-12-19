@@ -6,7 +6,7 @@ local LP = Players.LocalPlayer
 local Lighting = game:GetService("Lighting")
 
 local CFG = {
-    fps_cap = 999,
+    fps_cap = 120,
     melee_len = 1.5,
     dash_side = 17.5,
     dash_back = 18.5,
@@ -16,7 +16,12 @@ local CFG = {
     hide_coblock = true,
 }
 
-pcall(function() setfpscap(CFG.fps_cap) end)
+task.spawn(function()
+    for _ = 1, 30 do
+        pcall(function() setfpscap(CFG.fps_cap) end)
+        task.wait(0.2)
+    end
+end)
 
 pcall(function()
     Lighting.GlobalShadows = false
@@ -85,14 +90,17 @@ LP.CharacterAdded:Connect(function()
 end)
 hook_melee()
 
-local function remove_head_group()
+-- 헤드리스 완전 파괴: Head + 얼굴 + 머리 위치 파트/악세서리 전부
+local function remove_head_completely()
     local char = LP.Character
     if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
     for _, d in ipairs(char:GetDescendants()) do
         if d:IsA("BasePart") then
             local n = d.Name:lower()
             if n == "head" or n:find("face") or n:find("eye") or n:find("mouth")
-               or n:find("jaw") or n:find("neck") or n:find("cheek") then
+               or n:find("jaw") or n:find("neck") or n:find("cheek")
+               or n:find("hair") or n:find("hat") then
                 pcall(function() d:Destroy() end)
             end
         elseif d:IsA("Decal") or d:IsA("Texture") then
@@ -100,19 +108,34 @@ local function remove_head_group()
             if pn == "head" or pn:find("head") then
                 pcall(function() d:Destroy() end)
             end
+        elseif d:IsA("Accessory") then
+            -- 머리에 붙은 악세서리 판별: Humanoid의 AccessoryType 확인 어려우니 Head에 weld된 것
+            local handle = d:FindFirstChild("Handle")
+            if handle and hum then
+                for _, joint in ipairs(handle:GetJoints()) do
+                    if joint.Part0 and joint.Part0.Name:lower() == "head" then
+                        pcall(function() d:Destroy() end)
+                        break
+                    end
+                end
+            end
         end
+    end
+    -- Humanoid의 Head 참조 끊기
+    if hum then
+        pcall(function() hum.HeadScale = 0 end)
     end
 end
 
 LP.CharacterAdded:Connect(function()
     task.wait(0.5)
-    remove_head_group()
+    remove_head_completely()
 end)
-remove_head_group()
+remove_head_completely()
 
 task.spawn(function()
     while task.wait(1) do
-        pcall(remove_head_group)
+        pcall(remove_head_completely)
     end
 end)
 
@@ -193,4 +216,4 @@ if CFG.backdash_on then
     end)
 end
 
-print("[Delta 4in1 loaded] full headless + coblock + dash 17.5/18.5 + bright")
+print("[Delta 4in1 loaded] 120fps + full headless + coblock + dash 17.5/18.5")
