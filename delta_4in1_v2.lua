@@ -10,13 +10,11 @@ local CFG = {
     dash_side  = 17.5,
     dash_back  = 17.5,
     dash_cd    = 0.45,
-    melee_len  = 2.0,   -- 평타 판정 배율
+    melee_len  = 2.0,
 }
 
--- 1. FPS 120
 pcall(function() setfpscap(CFG.fps_cap) end)
 
--- 2. 부드럽게: 그림자/안개/후처리만 정리 (오브젝트 전체 순회 없음)
 pcall(function()
     Lighting.GlobalShadows = false
     Lighting.FogEnd = 1e6
@@ -28,18 +26,16 @@ pcall(function()
     end
 end)
 
--- 3. 평타 판정 좋아지게
--- (a) 툴/히트박스 파트 크기 확대
+-- 평타 판정
+local function scale_part(p)
+    if not p:IsA("BasePart") then return end
+    if not p:GetAttribute("_origSize") then p:SetAttribute("_origSize", p.Size) end
+    local orig = p:GetAttribute("_origSize")
+    p.Size = Vector3.new(orig.X * CFG.melee_len, orig.Y * CFG.melee_len, orig.Z * CFG.melee_len)
+end
+
 local function scale_melee_tool(tool)
-    for _, p in ipairs(tool:GetDescendants()) do
-        if p:IsA("BasePart") then
-            if not p:GetAttribute("_origSize") then
-                p:SetAttribute("_origSize", p.Size)
-            end
-            local orig = p:GetAttribute("_origSize")
-            p.Size = Vector3.new(orig.X * CFG.melee_len, orig.Y * CFG.melee_len, orig.Z * CFG.melee_len)
-        end
-    end
+    for _, p in ipairs(tool:GetDescendants()) do scale_part(p) end
 end
 
 local function hook_melee()
@@ -50,7 +46,7 @@ local function hook_melee()
             local n = d.Name:lower()
             if n:find("hitbox") or n:find("attack") or n:find("range")
                or n:find("melee") or n:find("sword") or n:find("punch") then
-                scale_melee_tool({GetDescendants = function() return {d} end})
+                scale_part(d)
             end
         end
     end
@@ -60,20 +56,16 @@ local function hook_melee()
             t.DescendantAdded:Connect(function(d)
                 if d:IsA("BasePart") then
                     task.wait()
-                    scale_melee_tool(t)
+                    scale_part(d)
                 end
             end)
         end
     end
 end
 
-LP.CharacterAdded:Connect(function()
-    task.wait(1)
-    hook_melee()
-end)
+LP.CharacterAdded:Connect(function() task.wait(1) hook_melee() end)
 hook_melee()
 
--- (b) 공격 Remote 인자 거리/범위 확장
 local function patch_remote_args(args)
     for i = 1, #args do
         local v = args[i]
@@ -101,24 +93,39 @@ task.spawn(function()
     end
 end)
 
--- 4. 대쉬 / 뒷대쉬
+-- 대쉬: Humanoid:Move() 로 정상 이동 + 목표 도달 시 정지
 local dash_cd = 0
+
 local function do_dash(dir_vec, distance)
     local char = LP.Character
     if not char then return end
     local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    local total = distance
-    local moved = 0
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+
+    local start_pos = hrp.Position
+    local target_pos = start_pos + dir_vec * distance
+    local done = false
+
+    hum:Move(dir_vec, true)  -- 정면 방향으로 이동
+
     local conn
-    conn = RunService.Heartbeat:Connect(function(dt)
-        if moved >= total or not hrp.Parent then
+    conn = RunService.Heartbeat:Connect(function()
+        if done or not hrp.Parent then
             conn:Disconnect()
             return
         end
-        local inc = math.min(0.8 * (dt * 60), total - moved)
-        hrp.CFrame = hrp.CFrame + dir_vec * inc
-        moved = moved + inc
+        local flat_target = Vector3.new(target_pos.X, hrp.Position.Y, target_pos.Z)
+        local flat_pos = Vector3.new(hrp.Position.X, hrp.Position.Y, hrp.Position.Z)
+        local remaining = (flat_target - flat_pos).Magnitude
+        if remaining <= 0.5 then
+            done = true
+            hum:Move(Vector3.zero, false)
+            conn:Disconnect()
+        elseif remaining < distance * 0.15 then
+            -- 도착 직전 감속
+            hum:Move((flat_target - flat_pos).Unit, false)
+        end
     end)
 end
 
@@ -143,4 +150,4 @@ UIS.InputBegan:Connect(function(input, processed)
     end
 end)
 
-print("[Delta Smooth loaded] 120fps + dash 17.5/17.5 + melee boost")
+print("[Delta loaded] 120fps + dash 17.5/17.5 + melee boost")
