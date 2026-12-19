@@ -1,4 +1,4 @@
--- lua, delta_4in1_v2.lua, Roblox Lua (Delta Executor)
+-- lua, delta_smooth.lua, Roblox Lua (Delta Executor)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
@@ -6,56 +6,30 @@ local LP = Players.LocalPlayer
 local Lighting = game:GetService("Lighting")
 
 local CFG = {
-    fps_cap = 120,
-    melee_len = 1.5,
-    dash_side = 17.5,
-    dash_back = 18.5,
-    backdash_on = true,
-    dash_cd = 0.45,
-    hide_head = true,
-    hide_coblock = true,
+    fps_cap    = 120,
+    dash_side  = 17.5,
+    dash_back  = 17.5,
+    dash_cd    = 0.45,
+    melee_len  = 2.0,   -- 평타 판정 배율
 }
 
-task.spawn(function()
-    for _ = 1, 30 do
-        pcall(function() setfpscap(CFG.fps_cap) end)
-        task.wait(0.2)
-    end
-end)
+-- 1. FPS 120
+pcall(function() setfpscap(CFG.fps_cap) end)
 
+-- 2. 부드럽게: 그림자/안개/후처리만 정리 (오브젝트 전체 순회 없음)
 pcall(function()
     Lighting.GlobalShadows = false
     Lighting.FogEnd = 1e6
-    Lighting.Brightness = 2
-    Lighting.Ambient = Color3.fromRGB(160, 160, 160)
-    Lighting.OutdoorAmbient = Color3.fromRGB(160, 160, 160)
-    Lighting.ClockTime = 14
     for _, e in ipairs(Lighting:GetChildren()) do
         if e:IsA("BlurEffect") or e:IsA("BloomEffect") or e:IsA("SunRaysEffect")
-           or e:IsA("DepthOfFieldEffect") or e:IsA("ColorCorrectionEffect")
-           or e:IsA("Atmosphere") then
+           or e:IsA("DepthOfFieldEffect") then
             e.Enabled = false
         end
     end
 end)
 
-task.spawn(function()
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("ParticleEmitter") or obj:IsA("Beam") or obj:IsA("Trail")
-           or obj:IsA("Smoke") or obj:IsA("Fire")
-           or obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight") then
-            obj.Enabled = false
-        elseif obj:IsA("Decal") or obj:IsA("Texture") then
-            obj.Transparency = 1
-        end
-    end
-end)
-
-pcall(function()
-    settings().Physics.PhysicsEnvironmentalThrottle = Enum.EnviromentalPhysicsThrottle.Disabled
-    settings().Physics.AllowSleep = true
-end)
-
+-- 3. 평타 판정 좋아지게
+-- (a) 툴/히트박스 파트 크기 확대
 local function scale_melee_tool(tool)
     for _, p in ipairs(tool:GetDescendants()) do
         if p:IsA("BasePart") then
@@ -71,6 +45,15 @@ end
 local function hook_melee()
     local char = LP.Character
     if not char then return end
+    for _, d in ipairs(char:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local n = d.Name:lower()
+            if n:find("hitbox") or n:find("attack") or n:find("range")
+               or n:find("melee") or n:find("sword") or n:find("punch") then
+                scale_melee_tool({GetDescendants = function() return {d} end})
+            end
+        end
+    end
     for _, t in ipairs(char:GetChildren()) do
         if t:IsA("Tool") then
             scale_melee_tool(t)
@@ -90,74 +73,35 @@ LP.CharacterAdded:Connect(function()
 end)
 hook_melee()
 
--- 헤드리스 완전 파괴: Head + 얼굴 + 머리 위치 파트/악세서리 전부
-local function remove_head_completely()
-    local char = LP.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    for _, d in ipairs(char:GetDescendants()) do
-        if d:IsA("BasePart") then
-            local n = d.Name:lower()
-            if n == "head" or n:find("face") or n:find("eye") or n:find("mouth")
-               or n:find("jaw") or n:find("neck") or n:find("cheek")
-               or n:find("hair") or n:find("hat") then
-                pcall(function() d:Destroy() end)
-            end
-        elseif d:IsA("Decal") or d:IsA("Texture") then
-            local pn = d.Parent and d.Parent.Name:lower() or ""
-            if pn == "head" or pn:find("head") then
-                pcall(function() d:Destroy() end)
-            end
-        elseif d:IsA("Accessory") then
-            -- 머리에 붙은 악세서리 판별: Humanoid의 AccessoryType 확인 어려우니 Head에 weld된 것
-            local handle = d:FindFirstChild("Handle")
-            if handle and hum then
-                for _, joint in ipairs(handle:GetJoints()) do
-                    if joint.Part0 and joint.Part0.Name:lower() == "head" then
-                        pcall(function() d:Destroy() end)
-                        break
-                    end
-                end
-            end
+-- (b) 공격 Remote 인자 거리/범위 확장
+local function patch_remote_args(args)
+    for i = 1, #args do
+        local v = args[i]
+        if type(v) == "number" and v >= 5 and v <= 300 then
+            args[i] = v * CFG.melee_len
+        elseif typeof(v) == "Vector3" and v.Magnitude > 1 and v.Magnitude < 500 then
+            args[i] = v.Unit * (v.Magnitude * CFG.melee_len)
         end
     end
-    -- Humanoid의 Head 참조 끊기
-    if hum then
-        pcall(function() hum.HeadScale = 0 end)
-    end
-end
-
-LP.CharacterAdded:Connect(function()
-    task.wait(0.5)
-    remove_head_completely()
-end)
-remove_head_completely()
-
-task.spawn(function()
-    while task.wait(1) do
-        pcall(remove_head_completely)
-    end
-end)
-
-local function hide_coblock()
-    if not CFG.hide_coblock then return end
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("BasePart") then
-            local n = obj.Name:lower()
-            if n:find("coblock") or n:find("cover") or n:find("cobble") or n:find("barrier") then
-                obj.LocalTransparencyModifier = 1
-            end
-        end
-    end
+    return args
 end
 
 task.spawn(function()
-    while task.wait(2) do
-        pcall(hide_coblock)
+    for _, r in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+        if r:IsA("RemoteEvent") and (r.Name:lower():find("attack")
+            or r.Name:lower():find("hit") or r.Name:lower():find("melee")
+            or r.Name:lower():find("damage") or r.Name:lower():find("swing")) then
+            local old = r.FireServer
+            r.FireServer = function(self, ...)
+                local args = {...}
+                patch_remote_args(args)
+                return old(self, table.unpack(args))
+            end
+        end
     end
 end)
-hide_coblock()
 
+-- 4. 대쉬 / 뒷대쉬
 local dash_cd = 0
 local function do_dash(dir_vec, distance)
     local char = LP.Character
@@ -172,7 +116,7 @@ local function do_dash(dir_vec, distance)
             conn:Disconnect()
             return
         end
-        local inc = math.min(1.0 * (dt * 60), total - moved)
+        local inc = math.min(0.8 * (dt * 60), total - moved)
         hrp.CFrame = hrp.CFrame + dir_vec * inc
         moved = moved + inc
     end)
@@ -199,21 +143,4 @@ UIS.InputBegan:Connect(function(input, processed)
     end
 end)
 
-if CFG.backdash_on then
-    UIS.InputBegan:Connect(function(input, processed)
-        if processed then return end
-        if input.KeyCode == Enum.KeyCode.LeftShift then
-            local char = LP.Character
-            if not char then return end
-            local hrp = char:FindFirstChild("HumanoidRootPart")
-            if not hrp then return end
-            local back = -hrp.CFrame.LookVector
-            task.wait(0.02)
-            if hrp.Parent then
-                hrp.CFrame = hrp.CFrame + back * 3
-            end
-        end
-    end)
-end
-
-print("[Delta 4in1 loaded] 120fps + full headless + coblock + dash 17.5/18.5")
+print("[Delta Smooth loaded] 120fps + dash 17.5/17.5 + melee boost")
