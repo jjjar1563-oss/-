@@ -1,9 +1,8 @@
--- lua, delta_mobile_all.lua, Roblox Lua (Delta Executor, Mobile)
+-- lua, delta_clean.lua, Roblox Lua (Delta Executor, Mobile)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local LP = Players.LocalPlayer
-local CoreGui = game:GetService("CoreGui")
 
 local CFG = {
     fps_cap    = 120,
@@ -11,11 +10,10 @@ local CFG = {
     ray_extend = 2.0,
     dash_side  = 17.5,
     dash_back  = 17.5,
-    dash_cd    = 0.45,
-    dash_steps = 6,
 }
 
 pcall(function() setfpscap(CFG.fps_cap) end)
+
 pcall(function()
     Lighting.GlobalShadows = false
     Lighting.FogEnd = 1e6
@@ -27,6 +25,7 @@ pcall(function()
     end
 end)
 
+-- 평타 사거리/판정 확대
 local function scale_part(p)
     if not p:IsA("BasePart") then return end
     if not p:GetAttribute("_origSize") then p:SetAttribute("_origSize", p.Size) end
@@ -98,11 +97,8 @@ task.spawn(function()
     end)
 end)
 
-local raycast_hooked = false
 task.spawn(function()
-    if raycast_hooked then return end
-    raycast_hooked = true
-    local ok = pcall(function()
+    pcall(function()
         local old_ray = workspace.Raycast
         workspace.Raycast = function(self, origin, direction, params)
             local ext_dir = direction * CFG.ray_extend
@@ -111,94 +107,35 @@ task.spawn(function()
     end)
 end)
 
-local dash_cd = 0
-local function do_dash(dir_vec, distance)
-    local char = LP.Character
-    if not char then return end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum then pcall(function() hum:Move(Vector3.zero, false) end) end
-    for _, v in ipairs(hrp:GetChildren()) do
-        if v:IsA("BodyVelocity") or v:IsA("LinearVelocity") then pcall(function() v:Destroy() end) end
+-- 게임 자체 대쉬 길이 변경: 대쉬 관련 Remote 인자도 17.5로 맞춤
+local DASH_LEN = CFG.dash_side
+local function patch_dash_args(args)
+    for i = 1, #args do
+        local v = args[i]
+        if type(v) == "number" and v >= 5 and v <= 40 then
+            args[i] = DASH_LEN
+        elseif typeof(v) == "Vector3" and v.Magnitude > 1 and v.Magnitude < 40 then
+            args[i] = v.Unit * DASH_LEN
+        end
     end
-    local step = dir_vec * (distance / CFG.dash_steps)
-    local frames = 0
-    local conn
-    conn = RunService.RenderStepped:Connect(function()
-        if frames >= CFG.dash_steps or not hrp.Parent then conn:Disconnect() return end
-        hrp.CFrame = hrp.CFrame + step
-        frames = frames + 1
-    end)
+    return args
 end
 
-local screen = Instance.new("ScreenGui")
-screen.Name = "DeltaMobileDash"
-screen.ResetOnSpawn = false
-screen.Parent = CoreGui
-
-local panel = Instance.new("Frame")
-panel.Size = UDim2.new(0, 90, 0, 250)
-panel.Position = UDim2.new(0, 10, 0, 130)
-panel.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-panel.BackgroundTransparency = 0.25
-panel.BorderSizePixel = 0
-panel.Parent = screen
-
-local function make_btn(name, y, color, callback)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -12, 0, 50)
-    b.Position = UDim2.new(0, 6, 0, y)
-    b.BackgroundColor3 = color
-    b.TextColor3 = Color3.new(1, 1, 1)
-    b.Text = name
-    b.TextScaled = true
-    b.Font = Enum.Font.GothamBold
-    b.Parent = panel
-    b.MouseButton1Click:Connect(callback)
-    return b
-end
-
-make_btn("L", 10, Color3.fromRGB(40, 100, 200), function()
-    if os.clock() - dash_cd < CFG.dash_cd then return end
-    dash_cd = os.clock()
-    local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-    if hrp then do_dash(-hrp.CFrame.RightVector, CFG.dash_side) end
-end)
-
-make_btn("R", 70, Color3.fromRGB(40, 100, 200), function()
-    if os.clock() - dash_cd < CFG.dash_cd then return end
-    dash_cd = os.clock()
-    local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-    if hrp then do_dash(hrp.CFrame.RightVector, CFG.dash_side) end
-end)
-
-make_btn("BACK", 130, Color3.fromRGB(200, 50, 50), function()
-    if os.clock() - dash_cd < CFG.dash_cd then return end
-    dash_cd = os.clock()
-    local hrp = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
-    if hrp then do_dash(-hrp.CFrame.LookVector, CFG.dash_back) end
-end)
-
-local dragging, dragInput, dragStart, startPos
-panel.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = panel.Position
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
-        end)
-    end
-end)
-panel.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
-end)
-game:GetService("UserInputService").InputChanged:Connect(function(input)
-    if dragging and input == dragInput then
-        local delta = input.Position - dragStart
-        panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+task.spawn(function()
+    for _, r in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+        if (r:IsA("RemoteEvent") or r:IsA("RemoteFunction")) and
+           (r.Name:lower():find("dash") or r.Name:lower():find("dodge")
+            or r.Name:lower():find("roll") or r.Name:lower():find("step")) then
+            if r:IsA("RemoteEvent") then
+                local old = r.FireServer
+                r.FireServer = function(self, ...)
+                    local args = {...}
+                    patch_dash_args(args)
+                    return old(self, table.unpack(args))
+                end
+            end
+        end
     end
 end)
 
-print("[Delta Mobile loaded] 120fps + judge + dash 17.5 + UI")
+print("[Delta loaded] 120fps + melee x2.5 + dash 17.5")
