@@ -10,7 +10,6 @@ local CFG = {
     ray_extend = 2.0,
     dash_side  = 18,
     dash_back  = 17.5,
-    hide_head  = true,
 }
 
 pcall(function() setfpscap(CFG.fps_cap) end)
@@ -40,8 +39,8 @@ task.spawn(function()
     end
 end)
 
--- 헤드리스: 캐릭터 생성 시 1회만 (반복 없음 → 떨림 없음)
-local function remove_head_once()
+-- 헤드리스: Destroy 대신 로컬 투명만 (카메라 기준 유지 → 안 떨림)
+local function hide_head_local()
     local char = LP.Character
     if not char then return end
     for _, d in ipairs(char:GetDescendants()) do
@@ -49,12 +48,14 @@ local function remove_head_once()
             local n = d.Name:lower()
             if n == "head" or n:find("face") or n:find("eye") or n:find("mouth")
                or n:find("jaw") or n:find("neck") or n:find("cheek") then
-                pcall(function() d:Destroy() end)
+                d.Transparency = 1
+                d.LocalTransparencyModifier = 1
+                d.CanCollide = false
             end
         elseif d:IsA("Decal") or d:IsA("Texture") then
             local pn = d.Parent and d.Parent.Name:lower() or ""
             if pn == "head" or pn:find("head") then
-                pcall(function() d:Destroy() end)
+                d.Transparency = 1
             end
         end
     end
@@ -62,9 +63,9 @@ end
 
 LP.CharacterAdded:Connect(function()
     task.wait(0.5)
-    remove_head_once()
+    hide_head_local()
 end)
-remove_head_once()
+hide_head_local()
 
 -- 평타 판정
 local function scale_part(p)
@@ -102,7 +103,6 @@ end
 LP.CharacterAdded:Connect(function(c) task.wait(0.5) scale_char_attack(c) end)
 if LP.Character then scale_char_attack(LP.Character) end
 
--- 대쉬
 local function patch_remote_args(args, side_len)
     for i = 1, #args do
         local v = args[i]
@@ -142,4 +142,4 @@ task.spawn(function()
     end)
 end)
 
-print("[Delta Final loaded] 120fps + headless(once) + dash + fx off + melee")
+print("[Delta Final loaded] 120fps + headless(transparent) + dash + fx off + melee")
