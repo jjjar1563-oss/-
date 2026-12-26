@@ -1,6 +1,4 @@
 -- lua, delta_final_all.lua, Roblox Lua (Delta Executor, Mobile)
--- 헤드리스 + 옆대쉬 18 + 뒷대쉬 17.5 + 120fps + 렉제거(그림자/이펙트/후처리) + 평타 판정
-
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
@@ -15,10 +13,8 @@ local CFG = {
     hide_head  = true,
 }
 
--- ============ 1. 120fps ============
 pcall(function() setfpscap(CFG.fps_cap) end)
 
--- ============ 2. 렉 제거 / 그림자 / 후처리 ============
 pcall(function()
     Lighting.GlobalShadows = false
     Lighting.FogEnd = 1e6
@@ -44,8 +40,8 @@ task.spawn(function()
     end
 end)
 
--- ============ 3. 헤드리스 (머리+얼굴 완전 제거, 악세서리 유지) ============
-local function remove_head_completely()
+-- 헤드리스: 캐릭터 생성 시 1회만 (반복 없음 → 떨림 없음)
+local function remove_head_once()
     local char = LP.Character
     if not char then return end
     for _, d in ipairs(char:GetDescendants()) do
@@ -62,21 +58,15 @@ local function remove_head_completely()
             end
         end
     end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum then pcall(function() hum.HeadScale = 0 end) end
 end
 
 LP.CharacterAdded:Connect(function()
     task.wait(0.5)
-    remove_head_completely()
+    remove_head_once()
 end)
-remove_head_completely()
+remove_head_once()
 
-task.spawn(function()
-    while task.wait(1) do pcall(remove_head_completely) end
-end)
-
--- ============ 4. 평타 사거리/판정 ============
+-- 평타 판정
 local function scale_part(p)
     if not p:IsA("BasePart") then return end
     if not p:GetAttribute("_origSize") then p:SetAttribute("_origSize", p.Size) end
@@ -111,14 +101,12 @@ end
 
 LP.CharacterAdded:Connect(function(c) task.wait(0.5) scale_char_attack(c) end)
 if LP.Character then scale_char_attack(LP.Character) end
-task.spawn(function() while task.wait(2) do pcall(function() scale_char_attack(LP.Character) end) end end)
 
--- ============ 5. 대쉬 18 / 17.5 (Remote 인자 덮어쓰기) ============
-local function patch_remote_args(args, side_len, back_len)
+-- 대쉬
+local function patch_remote_args(args, side_len)
     for i = 1, #args do
         local v = args[i]
         if type(v) == "number" and v >= 5 and v <= 40 then
-            -- 방향 추정: 값 크기만으로는 전후 구분 불가 → 우선 side_len 적용
             args[i] = side_len
         elseif typeof(v) == "Vector3" and v.Magnitude > 1 and v.Magnitude < 40 then
             args[i] = v.Unit * side_len
@@ -136,7 +124,7 @@ task.spawn(function()
                 local old = r.FireServer
                 r.FireServer = function(self, ...)
                     local args = {...}
-                    patch_remote_args(args, CFG.dash_side, CFG.dash_back)
+                    patch_remote_args(args, CFG.dash_side)
                     return old(self, table.unpack(args))
                 end
             end
@@ -144,7 +132,6 @@ task.spawn(function()
     end
 end)
 
--- ============ 6. Raycast 거리 확장 ============
 task.spawn(function()
     pcall(function()
         local old_ray = workspace.Raycast
@@ -155,4 +142,4 @@ task.spawn(function()
     end)
 end)
 
-print("[Delta Final loaded] 120fps + headless + dash 18/17.5 + fx off + melee")
+print("[Delta Final loaded] 120fps + headless(once) + dash + fx off + melee")
