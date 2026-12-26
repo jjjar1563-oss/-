@@ -6,8 +6,8 @@ local LP = Players.LocalPlayer
 
 local CFG = {
     fps_cap    = 120,
-    melee_len  = 5,
-    ray_extend = 2.0,
+    melee_len  = 5.0,
+    ray_extend = 3.5,
     dash_side  = 19,
     dash_back  = 17.5,
 }
