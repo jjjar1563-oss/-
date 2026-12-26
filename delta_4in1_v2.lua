@@ -39,34 +39,6 @@ task.spawn(function()
     end
 end)
 
--- 헤드리스: Destroy 대신 로컬 투명만 (카메라 기준 유지 → 안 떨림)
-local function hide_head_local()
-    local char = LP.Character
-    if not char then return end
-    for _, d in ipairs(char:GetDescendants()) do
-        if d:IsA("BasePart") then
-            local n = d.Name:lower()
-            if n == "head" or n:find("face") or n:find("eye") or n:find("mouth")
-               or n:find("jaw") or n:find("neck") or n:find("cheek") then
-                d.Transparency = 1
-                d.LocalTransparencyModifier = 1
-                d.CanCollide = false
-            end
-        elseif d:IsA("Decal") or d:IsA("Texture") then
-            local pn = d.Parent and d.Parent.Name:lower() or ""
-            if pn == "head" or pn:find("head") then
-                d.Transparency = 1
-            end
-        end
-    end
-end
-
-LP.CharacterAdded:Connect(function()
-    task.wait(0.5)
-    hide_head_local()
-end)
-hide_head_local()
-
 -- 평타 판정
 local function scale_part(p)
     if not p:IsA("BasePart") then return end
@@ -142,4 +114,4 @@ task.spawn(function()
     end)
 end)
 
-print("[Delta Final loaded] 120fps + headless(transparent) + dash + fx off + melee")
+print("[Delta Final loaded] 120fps + dash + fx off + melee")
