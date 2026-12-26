@@ -5,7 +5,7 @@ local Lighting = game:GetService("Lighting")
 local LP = Players.LocalPlayer
 
 local CFG = {
-    fps_cap    = 120,
+    fps_cap    = 240,
     melee_len  = 9.5,
     ray_extend = 9.0,
     dash_side  = 21.5,
@@ -114,4 +114,4 @@ task.spawn(function()
     end)
 end)
 
-print("[Delta Final loaded] 120fps + dash + fx off + melee")
+print("[Delta Final loaded] 240fps + dash + fx off + melee")
