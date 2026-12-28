@@ -2,14 +2,19 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
+local UIS = game:GetService("UserInputService")
 local LP = Players.LocalPlayer
 
 local CFG = {
-    fps_cap    = 120,
-    melee_len  = 2.5,
-    ray_extend = 2.0,
-    dash_side  = 20.5,
-    dash_back  = 17.5,
+    fps_cap      = 120,
+    melee_len    = 2.5,
+    ray_extend   = 2.0,
+    dash_side    = 20.5,
+    dash_back    = 17.5,
+    dash_forward = 20.5,
+    dash_time    = 0.12,
+    dash_steps   = 6,
+    dash_cd      = 0.4,
 }
 
 pcall(function() setfpscap(CFG.fps_cap) end)
@@ -39,7 +44,6 @@ task.spawn(function()
     end
 end)
 
--- 헤드리스: Destroy 대신 로컬 투명만 (카메라 기준 유지 → 안 떨림)
 local function hide_head_local()
     local char = LP.Character
     if not char then return end
@@ -67,7 +71,6 @@ LP.CharacterAdded:Connect(function()
 end)
 hide_head_local()
 
--- 평타 판정
 local function scale_part(p)
     if not p:IsA("BasePart") then return end
     if not p:GetAttribute("_origSize") then p:SetAttribute("_origSize", p.Size) end
@@ -103,13 +106,13 @@ end
 LP.CharacterAdded:Connect(function(c) task.wait(0.5) scale_char_attack(c) end)
 if LP.Character then scale_char_attack(LP.Character) end
 
-local function patch_remote_args(args, side_len)
+local function patch_remote_args(args, len)
     for i = 1, #args do
         local v = args[i]
         if type(v) == "number" and v >= 5 and v <= 40 then
-            args[i] = side_len
+            args[i] = len
         elseif typeof(v) == "Vector3" and v.Magnitude > 1 and v.Magnitude < 40 then
-            args[i] = v.Unit * side_len
+            args[i] = v.Unit * len
         end
     end
     return args
@@ -132,6 +135,39 @@ task.spawn(function()
     end
 end)
 
+-- 앞대쉬 속도 부스트 (티 안 나게 6스텝)
+local dash_cd = 0
+local function do_dash(dir_vec, distance)
+    local char = LP.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    for _, v in ipairs(hrp:GetChildren()) do
+        if v:IsA("BodyVelocity") or v:IsA("LinearVelocity") then pcall(function() v:Destroy() end) end
+    end
+    local step = dir_vec * (distance / CFG.dash_steps)
+    local frames = 0
+    local conn
+    conn = RunService.RenderStepped:Connect(function()
+        if frames >= CFG.dash_steps or not hrp.Parent then conn:Disconnect() return end
+        hrp.CFrame = hrp.CFrame + step
+        frames = frames + 1
+    end)
+end
+
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if os.clock() - dash_cd < CFG.dash_cd then return end
+    local char = LP.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    if input.KeyCode == Enum.KeyCode.W then
+        dash_cd = os.clock()
+        do_dash(hrp.CFrame.LookVector, CFG.dash_forward)
+    end
+end)
+
 task.spawn(function()
     pcall(function()
         local old_ray = workspace.Raycast
@@ -142,4 +178,4 @@ task.spawn(function()
     end)
 end)
 
-print("[Delta Final loaded] 120fps + headless(transparent) + dash + fx off + melee")
+print("[Delta Final loaded] 120fps + headless + dash 20.5/17.5 + forward boost + fx off + melee")
