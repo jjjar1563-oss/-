@@ -9,10 +9,10 @@ local CFG = {
     fps_cap      = 120,
     melee_len    = 2.5,
     ray_extend   = 2.0,
-    dash_side    = 24.5,
+    dash_side    = 27.5,
     dash_back    = 18.0,
     dash_forward = 20.5,
-    dash_time    = 0.7,
+    dash_time    = 0.3,
     dash_steps   = 8,
     dash_cd      = 0.2,
 }
