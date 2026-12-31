@@ -9,12 +9,12 @@ local CFG = {
     fps_cap      = 120,
     melee_len    = 2.5,
     ray_extend   = 2.0,
-    dash_side    = 20.5,
-    dash_back    = 17.5,
+    dash_side    = 22.5,
+    dash_back    = 18.0,
     dash_forward = 20.5,
-    dash_time    = 0.12,
+    dash_time    = 0.10,
     dash_steps   = 6,
-    dash_cd      = 0.4,
+    dash_cd      = 0.2,
 }
 
 pcall(function() setfpscap(CFG.fps_cap) end)
